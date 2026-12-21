@@ -18,6 +18,8 @@ final class BoardView extends View {
 
     /** After this long without a touch, the hourly forecast slides back to the current hour. */
     private static final long SCROLL_BACK_AFTER = 60000L;
+    /** And the price pop-up closes. */
+    private static final long POPUP_CLOSE_AFTER = 60000L;
 
     private final Listener listener;
     private final Painter painter = new Painter();
@@ -29,11 +31,26 @@ final class BoardView extends View {
     private float downY;
     private boolean canDrag;
     private boolean dragging;
+    /** True while a drag or fling moves the price pop-up rather than the hourly forecast. */
+    private boolean popupDrag;
+    private float popupScroll;
+
+    private final Runnable closePopup = new Runnable() {
+        @Override
+        public void run() {
+            setPopup(false);
+        }
+    };
 
     private final Runnable scrollBack = new Runnable() {
         @Override
         public void run() {
             if (scroll <= 0f) return;
+            if (painter.powerOpen) {
+                postDelayed(this, SCROLL_BACK_AFTER);
+                return;
+            }
+            popupDrag = false;
             scroller.forceFinished(true);
             scroller.startScroll(Math.round(scroll), 0, -Math.round(scroll), 0, 700);
             postInvalidateOnAnimation();
@@ -99,6 +116,7 @@ final class BoardView extends View {
         if (d != painter.dimmed) {
             painter.dimmed = d;
             if (d) {
+                setPopup(false);
                 removeCallbacks(scrollBack);
                 scroller.forceFinished(true);
                 scroll = 0f;
@@ -114,8 +132,10 @@ final class BoardView extends View {
         if (w == 0 || h == 0) return;
         painter.now = System.currentTimeMillis();
         painter.scroll = scroll;
+        painter.popupScroll = popupScroll;
         painter.draw(c, w, h);
         scroll = painter.scroll;
+        popupScroll = painter.popupScroll;
     }
 
     // ---- Touch ----
@@ -136,12 +156,19 @@ final class BoardView extends View {
                 downX = e.getX();
                 downY = e.getY();
                 dragging = false;
-                canDrag = !painter.dimmed && painter.maxScroll > 0f
-                        && painter.hoursArea.contains(designX(downX), designY(downY));
+                if (painter.powerOpen) {
+                    popupDrag = true;
+                    canDrag = painter.popupMax > 0f && painter.chartArea.contains(designX(downX), designY(downY));
+                    removeCallbacks(closePopup);
+                } else {
+                    popupDrag = false;
+                    canDrag = !painter.dimmed && painter.maxScroll > 0f
+                            && painter.hoursArea.contains(designX(downX), designY(downY));
+                }
                 if (canDrag) {
                     scroller.forceFinished(true);
-                    removeCallbacks(scrollBack);
-                    dragFromScroll = scroll;
+                    if (!popupDrag) removeCallbacks(scrollBack);
+                    dragFromScroll = popupDrag ? popupScroll : scroll;
                     velocity = VelocityTracker.obtain();
                     velocity.addMovement(e);
                 }
@@ -152,7 +179,7 @@ final class BoardView extends View {
                     if (!dragging && Math.abs(e.getX() - downX) > slop * 0.5f) {
                         dragging = true;
                         downX = e.getX();
-                        dragFromScroll = scroll;
+                        dragFromScroll = popupDrag ? popupScroll : scroll;
                     }
                     if (dragging) setScroll(dragFromScroll - (e.getX() - downX) / painter.scale);
                 }
@@ -162,16 +189,14 @@ final class BoardView extends View {
                     velocity.addMovement(e);
                     velocity.computeCurrentVelocity(1000);
                     int vx = Math.round(-velocity.getXVelocity() / painter.scale);
-                    scroller.fling(Math.round(scroll), 0, vx, 0, 0, Math.round(painter.maxScroll), 0, 0);
+                    float from = popupDrag ? popupScroll : scroll;
+                    float max = popupDrag ? painter.popupMax : painter.maxScroll;
+                    scroller.fling(Math.round(from), 0, vx, 0, 0, Math.round(max), 0, 0);
                     postInvalidateOnAnimation();
                     listener.onBoardTapped();
                 } else if (Math.abs(e.getX() - downX) < slop && Math.abs(e.getY() - downY) < slop) {
                     performClick();
-                    if (!painter.dimmed && painter.gearArea.contains(designX(e.getX()), designY(e.getY()))) {
-                        listener.onSettingsTapped();
-                    } else {
-                        listener.onBoardTapped();
-                    }
+                    onTap(designX(e.getX()), designY(e.getY()));
                 }
                 endDrag();
                 break;
@@ -189,13 +214,55 @@ final class BoardView extends View {
         return super.performClick();
     }
 
+    private void onTap(float x, float y) {
+        if (painter.powerOpen) {
+            if (painter.closeArea.contains(x, y) || !painter.panelArea.contains(x, y)) {
+                setPopup(false);
+            } else if (painter.chartArea.contains(x, y)) {
+                long hour = painter.hourAt(x);
+                if (hour != 0L) {
+                    painter.selected = hour;
+                    invalidate();
+                }
+            }
+            listener.onBoardTapped();
+            return;
+        }
+        if (painter.dimmed) {
+            listener.onBoardTapped();
+            return;
+        }
+        if (painter.gearArea.contains(x, y)) {
+            listener.onSettingsTapped();
+            return;
+        }
+        if (painter.powerArea.contains(x, y) && painter.powerOn && painter.power != null) setPopup(true);
+        listener.onBoardTapped();
+    }
+
+    private void setPopup(boolean open) {
+        removeCallbacks(closePopup);
+        if (open) {
+            scroller.forceFinished(true);
+            popupScroll = 0f;
+            painter.selected = 0L;
+            postDelayed(closePopup, POPUP_CLOSE_AFTER);
+        }
+        if (painter.powerOpen != open) {
+            painter.powerOpen = open;
+            invalidate();
+        }
+    }
+
     private void endDrag() {
         if (velocity != null) {
             velocity.recycle();
             velocity = null;
         }
         dragging = false;
-        if (canDrag) {
+        if (popupDrag) {
+            if (painter.powerOpen) postDelayed(closePopup, POPUP_CLOSE_AFTER);
+        } else if (canDrag) {
             removeCallbacks(scrollBack);
             postDelayed(scrollBack, SCROLL_BACK_AFTER);
         }
@@ -203,6 +270,14 @@ final class BoardView extends View {
     }
 
     private void setScroll(float s) {
+        if (popupDrag) {
+            float clamped = Math.max(0f, Math.min(painter.popupMax, s));
+            if (clamped != popupScroll) {
+                popupScroll = clamped;
+                invalidate();
+            }
+            return;
+        }
         float clamped = Math.max(0f, Math.min(painter.maxScroll, s));
         if (clamped != scroll) {
             scroll = clamped;
@@ -221,6 +296,7 @@ final class BoardView extends View {
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(scrollBack);
+        removeCallbacks(closePopup);
         super.onDetachedFromWindow();
     }
 }

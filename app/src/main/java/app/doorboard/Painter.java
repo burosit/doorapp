@@ -59,6 +59,10 @@ final class Painter {
     /** False when the person has switched the power card off. */
     boolean powerOn = true;
     String powerStatus;
+    /** The price pop-up: open or not, how far it's swiped, and which hour is picked (0 = the current one). */
+    boolean powerOpen;
+    float popupScroll;
+    long selected;
 
     // Results of the last draw, in design units except scale and offsets.
     float scale = 1f;
@@ -67,6 +71,11 @@ final class Painter {
     float maxScroll;
     final RectF hoursArea = new RectF(0f, 356f, LEFT_END + 10f, 606f);
     final RectF gearArea = new RectF();
+    final RectF powerArea = new RectF(RIGHT, 552f, 1240f, 764f);
+    final RectF panelArea = new RectF(80f, 60f, 1200f, 740f);
+    final RectF chartArea = new RectF(80f, 232f, 1200f, 660f);
+    final RectF closeArea = new RectF(1110f, 60f, 1200f, 140f);
+    float popupMax;
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -124,6 +133,7 @@ final class Painter {
         drawSong(c, t);
         drawRide(c, t);
         drawPower(c, t);
+        if (powerOpen) drawPricePopup(c, t);
         c.restore();
     }
 
@@ -136,6 +146,9 @@ final class Painter {
         if (lowBattery()) {
             text(c, "Battery " + battery + "% \u00B7 plug in before you leave", W / 2f, 548f, 22f,
                     font(t.boldFont), 0xFFA33A3D, Paint.Align.CENTER);
+        } else if (battery >= 0) {
+            text(c, "Battery " + battery + "%" + (charging ? " \u00B7 charging" : ""), W / 2f, 548f, 18f,
+                    font(t.bodyFont), 0xFF45484E, Paint.Align.CENTER);
         }
     }
 
@@ -146,7 +159,30 @@ final class Painter {
         String line = place == null ? "" : place;
         if (status != null && status.length() > 0) line = line.length() > 0 ? line + "  \u00B7  " + status : status;
         fit(c, line, 40f, 239f, 380f, 16f, font(t.bodyFont), t.muted);
-        if (lowBattery()) drawBattery(c, t, 40f, 296f);
+        if (lowBattery()) {
+            drawBattery(c, t, 40f, 296f);
+        } else if (battery >= 0) {
+            drawBatterySmall(c, t, 40f, 304f);
+        }
+    }
+
+    /** The everyday battery level: a small outline filled to the level, and the percentage. */
+    private void drawBatterySmall(Canvas c, Theme t, float x, float y) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(1.6f);
+        p.setColor(t.muted);
+        r.set(x + 1f, y + 1f, x + 22f, y + 13f);
+        c.drawRoundRect(r, 3f, 3f, p);
+        p.setStyle(Paint.Style.FILL);
+        r.set(x + 23f, y + 4.5f, x + 25f, y + 9.5f);
+        c.drawRoundRect(r, 1f, 1f, p);
+        float level = Math.max(0.08f, Math.min(1f, battery / 100f));
+        r.set(x + 3.5f, y + 3.5f, x + 3.5f + 15f * level, y + 10.5f);
+        p.setColor(charging ? t.good : t.muted);
+        c.drawRoundRect(r, 1.5f, 1.5f, p);
+        text(c, battery + "%" + (charging ? " \u00B7 charging" : ""), x + 34f, y + 12.5f, 15f, font(t.bodyFont),
+                t.muted, Paint.Align.LEFT);
     }
 
     private void drawBattery(Canvas c, Theme t, float x, float y) {
@@ -580,6 +616,178 @@ final class Painter {
             float bx = x + i * (bw + gap);
             fillRound(c, bx, base - h, bx + bw, base, 2f, color);
         }
+    }
+
+    // ---- Price pop-up ----
+
+    private static final float POP_X = 120f;
+    private static final float POP_W = 1040f;
+    private static final int POP_VISIBLE = 20;
+    private static final int POP_HOURS = 48;
+
+    private List<Prices.Price> popupHours() {
+        return power == null ? new ArrayList<Prices.Price>() : power.from(now, POP_HOURS);
+    }
+
+    /** The hour under a tap in the chart, or 0. */
+    long hourAt(float x) {
+        List<Prices.Price> list = popupHours();
+        if (list.isEmpty()) return 0L;
+        float colW = POP_W / POP_VISIBLE;
+        int i = (int) Math.floor((x - POP_X + popupScroll) / colW);
+        if (i < 0 || i >= list.size()) return 0L;
+        return list.get(i).time;
+    }
+
+    private void drawPricePopup(Canvas c, Theme t) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xA6000000);
+        c.drawRect(-ox / scale, -oy / scale, W + ox / scale, H + oy / scale, p);
+        fillRound(c, panelArea.left, panelArea.top, panelArea.right, panelArea.bottom, t.radius, t.panel);
+        if (t.cardBorder != 0) {
+            strokeRound(c, panelArea.left + 0.5f, panelArea.top + 0.5f, panelArea.right - 0.5f, panelArea.bottom - 0.5f,
+                    t.radius, t.cardBorder, 1f);
+        }
+
+        // Close button
+        float cx = 1155f;
+        float cy = 104f;
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.4f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setColor(t.muted);
+        c.drawLine(cx - 9f, cy - 9f, cx + 9f, cy + 9f, p);
+        c.drawLine(cx - 9f, cy + 9f, cx + 9f, cy - 9f, p);
+
+        label(c, "POWER PRICES", POP_X, 110f, t.muted);
+        text(c, "kr/kWh with grid tariffs, taxes and VAT", 1110f, 110f, 13f, font(t.bodyFont), t.muted,
+                Paint.Align.RIGHT);
+
+        List<Prices.Price> list = popupHours();
+        if (list.isEmpty()) {
+            text(c, "No prices yet", W / 2f, 400f, 20f, font(t.bodyFont), t.muted, Paint.Align.CENTER);
+            popupMax = 0f;
+            return;
+        }
+
+        // The picked hour, big, with the cheapest 4 hours under it.
+        Prices.Price pick = list.get(0);
+        for (Prices.Price pr : list) {
+            if (pr.time == selected) pick = pr;
+        }
+        String when = dayWord(pick.time) + " " + clockFmt.format(new Date(pick.time)) + "\u2013"
+                + clockFmt.format(new Date(pick.time + Prices.HOUR));
+        text(c, when, POP_X, 168f, 32f, font(t.boldFont), t.fg, Paint.Align.LEFT);
+        Typeface bold = font(t.boldFont);
+        String price = kr(pick.price);
+        text(c, price, 1160f, 168f, 32f, bold, t.fg, Paint.Align.RIGHT);
+        if (pick.forecast) {
+            text(c, "estimate  ", 1160f - measure(price, 32f, bold), 168f, 15f, font(t.bodyFont), t.muted,
+                    Paint.Align.RIGHT);
+        }
+        List<Prices.Window> best = Prices.cheapest(power, now, 4, 1);
+        if (!best.isEmpty()) {
+            Prices.Window w = best.get(0);
+            String hours = clockFmt.format(new Date(w.start)) + "\u2013" + clockFmt.format(new Date(w.end));
+            text(c, "Cheapest 4 hours: " + dayWord(w.start) + " " + hours + ", " + (w.forecast ? "est. " : "")
+                    + kr(w.average), POP_X, 202f, 16f, font(t.bodyFont), t.muted, Paint.Align.LEFT);
+        }
+
+        // Bars, swipeable sideways.
+        int n = list.size();
+        float colW = POP_W / POP_VISIBLE;
+        popupMax = Math.max(0f, colW * n - POP_W);
+        if (popupScroll > popupMax) popupScroll = popupMax;
+        if (popupScroll < 0f) popupScroll = 0f;
+        double min = Double.MAX_VALUE;
+        double max = -Double.MAX_VALUE;
+        for (Prices.Price pr : list) {
+            min = Math.min(min, pr.price);
+            max = Math.max(max, pr.price);
+        }
+        if (max - min < 0.01) max = min + 0.01;
+        float base = 580f;
+        float top = 300f;
+        float bw = colW - 10f;
+
+        c.save();
+        c.clipRect(POP_X - 4f, 228f, POP_X + POP_W + 4f, 650f);
+        // Soft band behind the cheapest 4 hours.
+        if (!best.isEmpty()) {
+            Prices.Window w = best.get(0);
+            for (int i = 0; i < n; i++) {
+                if (list.get(i).time == w.start) {
+                    float bx = POP_X + i * colW - popupScroll;
+                    fillRound(c, bx, 240f, bx + 4f * colW, base + 4f, 14f, withAlpha(t.good, 0.12f));
+                }
+            }
+        }
+        boolean forecastMarked = false;
+        for (int i = 0; i < n; i++) {
+            Prices.Price pr = list.get(i);
+            float x0 = POP_X + i * colW - popupScroll;
+            if (x0 > POP_X + POP_W + colW || x0 + colW < POP_X - colW) continue;
+            float mid = x0 + colW / 2f;
+            double f = (pr.price - min) / (max - min);
+            int color = f < 0.34 ? t.good : (f > 0.66 ? t.bad : withAlpha(t.muted, 0.6f));
+            if (pr.forecast) color = withAlpha(color, 0.5f);
+            // Heights from zero, so a bar twice as tall really is twice the price.
+            float h = Math.max(6f, (float) (pr.price / max) * (base - top));
+            fillRound(c, mid - bw / 2f, base - h, mid + bw / 2f, base, 5f, color);
+            if (pr == pick) {
+                strokeRound(c, mid - bw / 2f - 3f, base - h - 3f, mid + bw / 2f + 3f, base + 3f, 7f, t.fg, 2f);
+            }
+            text(c, String.format(Locale.US, "%.2f", pr.price), mid, base - h - 10f, 12f, font(t.boldFont),
+                    pr == pick ? t.fg : t.muted, Paint.Align.CENTER);
+
+            cal.setTimeInMillis(pr.time);
+            boolean midnight = cal.get(Calendar.HOUR_OF_DAY) == 0;
+            if (midnight && i > 0) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1f);
+                p.setColor(t.line);
+                c.drawLine(x0, 250f, x0, 628f, p);
+                text(c, dayFmt.format(new Date(pr.time)), mid, 628f, 13f, font(t.boldFont), t.fg, Paint.Align.CENTER);
+            }
+            text(c, i == 0 ? "Now" : hourFmt.format(new Date(pr.time)), mid, 604f, 13f,
+                    font(i == 0 ? t.boldFont : t.bodyFont), i == 0 ? t.fg : t.muted, Paint.Align.CENTER);
+            if (pr.forecast && !forecastMarked) {
+                forecastMarked = true;
+                p.setStyle(Paint.Style.STROKE);
+                p.setStrokeWidth(1.5f);
+                p.setColor(t.muted);
+                p.setPathEffect(new DashPathEffect(new float[]{4f, 4f}, 0f));
+                c.drawLine(x0, 252f, x0, base, p);
+                p.setPathEffect(null);
+                text(c, "Estimates from here", x0 + 8f, 264f, 12f, font(t.bodyFont), t.muted, Paint.Align.LEFT);
+            }
+        }
+        c.restore();
+
+        // Scroll bar and hint
+        if (popupMax > 0f) {
+            fillRound(c, POP_X, 666f, POP_X + 160f, 671f, 2.5f, t.scrollTrack);
+            float thumb = Math.max(16f, 160f * POP_W / (colW * n));
+            float tx = POP_X + (popupScroll / popupMax) * (160f - thumb);
+            fillRound(c, tx, 666f, tx + thumb, 671f, 2.5f, t.scrollThumb);
+        }
+        text(c, "Swipe for more hours \u00B7 tap a bar for its price \u00B7 tap outside to close", 1160f, 706f, 14f,
+                font(t.bodyFont), t.muted, Paint.Align.RIGHT);
+    }
+
+    /** "Today", "Tonight", "Tomorrow" or a short weekday, for the pop-up. */
+    private String dayWord(long time) {
+        cal.setTimeInMillis(now);
+        int today = cal.get(Calendar.DAY_OF_YEAR);
+        int year = cal.get(Calendar.YEAR);
+        cal.setTimeInMillis(time);
+        int d = cal.get(Calendar.DAY_OF_YEAR) + (cal.get(Calendar.YEAR) - year) * 366;
+        int hour = cal.get(Calendar.HOUR_OF_DAY);
+        if (d == today) return hour >= 18 ? "Tonight" : "Today";
+        if (d == today + 1 && hour < 6) return "Tonight";
+        if (d == today + 1) return "Tomorrow";
+        return dayFmt.format(new Date(time));
     }
 
     /** "23:00\u201303:00", with the weekday in front for a daytime window that isn't today. */

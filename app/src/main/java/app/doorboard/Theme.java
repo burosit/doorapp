@@ -43,6 +43,8 @@ final class Theme {
 
     // Ride and power cards: good (tailwind, cheap), bad (headwind) and in between (side wind).
     int good, bad, mid;
+    /** The price pop-up's background, always solid. */
+    int panel;
 
     Icons.Style icons, nowIcons;
 
@@ -107,6 +109,7 @@ final class Theme {
         t.good = 0xFF7FD1AE;
         t.bad = 0xFFF08A7E;
         t.mid = 0xFFF2C86B;
+        t.panel = 0xFF272A3C;
         return t;
     }
 
@@ -166,6 +169,7 @@ final class Theme {
         t.good = 0xFF2F7D5B;
         t.bad = 0xFFB23A2B;
         t.mid = 0xFF9A6A0E;
+        t.panel = 0xFFFBF8F3;
         return t;
     }
 
@@ -217,6 +221,7 @@ final class Theme {
         t.good = 0xFFA8F0C8;
         t.bad = 0xFFFFB3A6;
         t.mid = 0xFFFFE08A;
+        t.panel = 0xFF26334F;
         return t;
     }
 
@@ -267,6 +272,7 @@ final class Theme {
         t.good = 0xFF4FD1A5;
         t.bad = 0xFFFF7A6B;
         t.mid = 0xFFFFD24D;
+        t.panel = 0xFF24232E;
         return t;
     }
 }
