@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application'
+}
+
+// GitHub Actions sets BUILD_NUMBER, so every build installs as an update over the one before.
+def buildNumber = (System.getenv('BUILD_NUMBER') ?: '1').toInteger()
+// The signing key is made and locked by the build itself (see .github/workflows/build.yml).
+def signingFile = System.getenv('KEY_FILE')
+def signingPassword = System.getenv('KEY_PASSWORD')
+
+android {
+    namespace 'app.doorboard'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'app.doorboard'
+        // Android 5.0 and up, so the 2013 Nexus 7 (Android 6) works.
+        minSdk 21
+        targetSdk 34
+        versionCode 100 + buildNumber
+        versionName "2.0.${buildNumber}"
+    }
+
+    signingConfigs {
+        release {
+            if (signingFile != null && signingPassword != null) {
+                storeFile file(signingFile)
+                storePassword signingPassword
+                keyAlias 'doorboard'
+                keyPassword signingPassword
+                storeType 'pkcs12'
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingFile != null && signingPassword != null) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    // 3.3.0 is the last ZXing core that runs on Android versions before 7.
+    implementation 'com.google.zxing:core:3.3.0'
+}

@@ -1,1 +1,64 @@
-# doorapp
+# Doorboard
+
+A weather board for an old Android tablet by the front door. Landscape only, built for Android 6 and up.
+
+It shows:
+
+- the time and date
+- the weather right now
+- rain for the next 90 minutes, from MET Norway's radar forecast
+- temperature and rain for each of the next 24 hours (12 on screen, swipe sideways for the rest)
+- a song of the day, with a QR code that opens it in Spotify
+- a red banner when the battery is below 20% and not charging
+
+There are four looks to choose from in Settings: Dusk, Linen, Sky and Pop. The screen can switch itself on and off on a schedule.
+
+## Install
+
+1. On the tablet: **Settings > Security > Unknown sources** on.
+2. Download and open the newest `Doorboard.apk` from the `apk` branch of this repo, then tap Install.
+3. Turn **Unknown sources** off again.
+4. Open Doorboard. Settings open the first time.
+
+## Updates
+
+**Settings > Updates > Check for updates** downloads the newest build and opens Android's install screen.
+Unknown sources must be on for that moment; the button takes you there if it's off.
+
+## Set up
+
+- **MET Norway's terms.** The forecast is free, but a person has to read and accept the terms first:
+  https://docs.api.met.no/doc/TermsOfService . Tick the box in settings and add your email.
+- **Screen schedule.** Add the times when the screen should stay on. At the start of each time the app switches the
+  screen on by itself. Outside the times the screen goes dark, or dims to a clock if you choose that.
+- **For the screen to switch itself on:** Settings > Security > Screen lock > None.
+- **So it goes dark soon after a time ends:** Settings > Display > Sleep > 1 minute.
+
+Keeping a tablet plugged in all the time wears the battery. Stop using it if the back bulges or the screen lifts.
+
+## What the app sends, and where
+
+- **api.met.no**, for the weather: the location (at most 4 decimals) and, in the request header, the contact email
+  MET's terms ask for. Only while the board is showing.
+- **raw.githubusercontent.com**, only when you tap Check for updates: nothing about you.
+
+No accounts, no tracking, no ads. The app makes outgoing requests only and can't be reached from the internet.
+It asks for no camera, microphone, location, contacts or file access. Its permissions are internet, keeping the
+screen awake, starting after a restart, switching the screen on, and (on Android 8 and newer) installing its own update.
+
+## Build
+
+Every push to `main` builds the APK on GitHub Actions and puts it, with `version.json`, on the `apk` branch.
+
+The app is signed with a key that only exists locked. The first build makes the key, locks it with the
+`KEY_PASSWORD` repository secret and saves the locked file as `signing/release.p12.enc`. Later builds unlock it for
+the length of the build. Without the password nobody can sign an update that installs over this app.
+
+## Credits
+
+- Weather data from MET Norway (api.met.no), licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/). Shown as graphs and rounded, otherwise unchanged.
+  Doorboard is not made by or linked to MET Norway, NRK or Yr.
+- Fonts: Manrope, DM Sans, Fraunces, Figtree and Plus Jakarta Sans, under the SIL Open Font License
+  (copies in `app/src/main/assets/licenses`).
+- QR codes made with ZXing, under the Apache License 2.0.

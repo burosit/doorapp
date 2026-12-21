@@ -1,0 +1,121 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One build at a time, so two builds can never both make a signing key.
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      # The app is signed with a key that only exists locked. The very first build makes the key,
+      # locks it with the KEY_PASSWORD secret and saves the locked file in the repo. Later builds
+      # unlock it for the length of the build. Nobody without the password can sign an update.
+      - name: Signing key
+        shell: bash
+        env:
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Add the KEY_PASSWORD secret first: repo Settings > Secrets and variables > Actions > New repository secret"
+            exit 1
+          fi
+          if [ ${#KEY_PASSWORD} -lt 20 ]; then
+            echo "::error::KEY_PASSWORD must be at least 20 characters long"
+            exit 1
+          fi
+          if [ ! -f signing/release.p12.enc ]; then
+            keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/release.p12" -alias doorboard \
+              -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Doorboard" \
+              -storepass "$KEY_PASSWORD" -keypass "$KEY_PASSWORD"
+            mkdir -p signing
+            openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+              -in "$RUNNER_TEMP/release.p12" -out signing/release.p12.enc -pass env:KEY_PASSWORD
+            git config user.name "build-bot"
+            git config user.email "build-bot@users.noreply.github.com"
+            git add signing/release.p12.enc
+            git commit -m "Add the locked signing key, made by the build"
+            git push origin HEAD:main
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -in signing/release.p12.enc -out "$RUNNER_TEMP/release.p12" -pass env:KEY_PASSWORD
+          fi
+          echo "KEY_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+
+      - name: Build
+        shell: bash
+        env:
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon 2>&1 | tee build.log
+          test -f app/build/outputs/apk/release/app-release.apk
+
+      - name: Remove the unlocked key
+        if: always()
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/release.p12"
+
+      # The tablet's update button reads version.json and Doorboard.apk from the "apk" branch.
+      - name: Publish for the tablet
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_number }}
+        run: |
+          mkdir -p /tmp/apk
+          cp app/build/outputs/apk/release/app-release.apk /tmp/apk/Doorboard.apk
+          printf '{"versionCode": %d, "versionName": "2.0.%d"}\n' $((100 + RUN)) "$RUN" > /tmp/apk/version.json
+          printf "The newest Doorboard build, made by GitHub Actions from the main branch.\n" > /tmp/apk/README.md
+          cd /tmp/apk
+          git init -q
+          git checkout -q -b apk
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git add .
+          git commit -qm "Build $RUN"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" apk
+          sleep 10
+          curl -s "https://purge.jsdelivr.net/gh/${REPO}@apk/Doorboard.apk" || true
+
+      # If the build fails, keep the log on a separate branch so it can be read without opening Actions.
+      - name: Save build log
+        if: failure()
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.run_number }}
+        run: |
+          mkdir -p /tmp/log
+          cp build.log /tmp/log/build.log 2>/dev/null || echo "No build log (the build stopped before Gradle ran)" > /tmp/log/build.log
+          cd /tmp/log
+          git init -q
+          git checkout -q -b build-log
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          git add build.log
+          git commit -qm "Build log for run $RUN"
+          git push -f "https://x-access-token:${TOKEN}@github.com/${REPO}.git" build-log
