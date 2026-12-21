@@ -50,9 +50,9 @@ screen awake, starting after a restart, switching the screen on, and (on Android
 
 Every push to `main` builds the APK on GitHub Actions and puts it, with `version.json`, on the `apk` branch.
 
-The app is signed with a key that only exists locked. The first build makes the key, locks it with the
-`KEY_PASSWORD` repository secret and saves the locked file as `signing/release.p12.enc`. Later builds unlock it for
-the length of the build. Without the password nobody can sign an update that installs over this app.
+The signing key is kept in this repo (`signing/doorboard.p12`), so every build installs as an update over the one
+before. Because the repo is public, anyone could sign an app file with it. That only matters if you install an app
+file yourself from somewhere else: the update button only downloads from this repo, which only its owner can change.
 
 ## Credits
 

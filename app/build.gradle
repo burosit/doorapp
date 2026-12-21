@@ -4,9 +4,6 @@ plugins {
 
 // GitHub Actions sets BUILD_NUMBER, so every build installs as an update over the one before.
 def buildNumber = (System.getenv('BUILD_NUMBER') ?: '1').toInteger()
-// The signing key is made and locked by the build itself (see .github/workflows/build.yml).
-def signingFile = System.getenv('KEY_FILE')
-def signingPassword = System.getenv('KEY_PASSWORD')
 
 android {
     namespace 'app.doorboard'
@@ -22,21 +19,20 @@ android {
     }
 
     signingConfigs {
+        // A fixed key, kept in the repo, so every new build installs as an update over the one before.
         release {
-            if (signingFile != null && signingPassword != null) {
-                storeFile file(signingFile)
-                storePassword signingPassword
-                keyAlias 'doorboard'
-                keyPassword signingPassword
-                storeType 'pkcs12'
-            }
+            storeFile file('../signing/doorboard.p12')
+            storePassword 'doorboard'
+            keyAlias 'doorboard'
+            keyPassword 'doorboard'
+            storeType 'pkcs12'
         }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            if (signingFile != null && signingPassword != null) signingConfig signingConfigs.release
+            signingConfig signingConfigs.release
         }
     }
 
