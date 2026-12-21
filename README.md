@@ -7,7 +7,11 @@ It shows:
 - the time and date
 - the weather right now
 - rain for the next 90 minutes, from MET Norway's radar forecast
-- temperature and rain for each of the next 24 hours (12 on screen, swipe sideways for the rest)
+- temperature and rain for each of the next 24 hours (8 on screen, swipe sideways for the rest)
+- the wind for the weekday bike ride from Emdrup station to Nordhavn station and back: tailwind, headwind or
+  side wind, with speed and gusts (leaving times are set in Settings)
+- the cheapest times in the next 24 hours for a 4-hour wash (three options) and a 1-hour wash, with grid tariffs,
+  taxes and VAT included, plus a strip of the coming 24 hours' prices
 - a song of the day, with a QR code that opens it in Spotify
 - a red banner when the battery is below 20% and not charging
 
@@ -40,6 +44,8 @@ Keeping a tablet plugged in all the time wears the battery. Stop using it if the
 
 - **api.met.no**, for the weather: the location (at most 4 decimals) and, in the request header, the contact email
   MET's terms ask for. Only while the board is showing.
+- **stromligning.dk**, for electricity prices, at most once an hour while the board is showing: the electricity
+  plan picked in Settings, and the location (at most 4 decimals) once, to find the grid company.
 - **raw.githubusercontent.com**, only when you tap Check for updates: nothing about you.
 
 No accounts, no tracking, no ads. The app makes outgoing requests only and can't be reached from the internet.
@@ -59,6 +65,8 @@ file yourself from somewhere else: the update button only downloads from this re
 - Weather data from MET Norway (api.met.no), licensed under CC BY 4.0
   (https://creativecommons.org/licenses/by/4.0/). Shown as graphs and rounded, otherwise unchanged.
   Doorboard is not made by or linked to MET Norway, NRK or Yr.
+- Electricity prices from Strømligning (https://stromligning.dk), under CC BY-NC 4.0, for personal non-commercial
+  use. Prices after the published day-ahead prices are Strømligning's forecast, marked "est." on the board.
 - Fonts: Manrope, DM Sans, Fraunces, Figtree and Plus Jakarta Sans, under the SIL Open Font License
   (copies in `app/src/main/assets/licenses`).
 - QR codes made with ZXing, under the Apache License 2.0.

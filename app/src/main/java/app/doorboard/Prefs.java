@@ -63,6 +63,21 @@ final class Prefs {
         return get(c).getString("theme", "pop");
     }
 
+    /** Strømligning's id for the electricity plan, or "" to hide the power card. */
+    static String powerProduct(Context c) {
+        return get(c).getString("powerProduct", Power.DEFAULT_PRODUCT);
+    }
+
+    /** When the ride to work starts, in minutes after midnight. */
+    static int rideWork(Context c) {
+        return get(c).getInt("rideWork", 8 * 60 + 30);
+    }
+
+    /** When the ride home starts, in minutes after midnight. */
+    static int rideHome(Context c) {
+        return get(c).getInt("rideHome", 16 * 60);
+    }
+
     static boolean dimOutside(Context c) {
         return get(c).getBoolean("dimOutside", false);
     }

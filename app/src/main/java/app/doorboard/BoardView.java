@@ -76,6 +76,18 @@ final class BoardView extends View {
         invalidate();
     }
 
+    void setRide(java.util.List<Ride.Leg> legs) {
+        painter.ride = legs;
+        invalidate();
+    }
+
+    void setPower(Prices.Day day, boolean on, String status) {
+        painter.power = day;
+        painter.powerOn = on;
+        painter.powerStatus = status;
+        invalidate();
+    }
+
     void setBattery(int percent, boolean charging) {
         boolean before = painter.lowBattery();
         painter.battery = percent;

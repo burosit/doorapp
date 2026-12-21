@@ -41,6 +41,9 @@ final class Theme {
     int batteryBg, batteryFg;
     int gear;
 
+    // Ride and power cards: good (tailwind, cheap), bad (headwind) and in between (side wind).
+    int good, bad, mid;
+
     Icons.Style icons, nowIcons;
 
     private Theme(String id, String name, String note) {
@@ -101,6 +104,9 @@ final class Theme {
         t.gear = t.muted;
         t.icons = new Icons.Style(0xFFD6D8E4, 0, 0xFFF2A66B, 0xFFE9DDBF, 0xFF8DB4F7, 0xFFF4F6F8, 0xFFFFD166);
         t.nowIcons = t.icons;
+        t.good = 0xFF7FD1AE;
+        t.bad = 0xFFF08A7E;
+        t.mid = 0xFFF2C86B;
         return t;
     }
 
@@ -157,6 +163,9 @@ final class Theme {
         t.gear = t.muted;
         t.icons = new Icons.Style(0xFFFFFFFF, 0xFF4A433C, 0xFFE39A6F, 0xFFD8C39A, 0xFF4F7FAE, 0xFF8A8178, 0xFFE0A030);
         t.nowIcons = t.icons;
+        t.good = 0xFF2F7D5B;
+        t.bad = 0xFFB23A2B;
+        t.mid = 0xFF9A6A0E;
         return t;
     }
 
@@ -205,6 +214,9 @@ final class Theme {
         t.gear = 0xD9FFFFFF;
         t.icons = new Icons.Style(0xFFFFFFFF, 0, 0xFFFFD08A, 0xFFFFE9BF, 0xFFBFD6FF, 0xFFFFFFFF, 0xFFFFD166);
         t.nowIcons = t.icons;
+        t.good = 0xFFA8F0C8;
+        t.bad = 0xFFFFB3A6;
+        t.mid = 0xFFFFE08A;
         return t;
     }
 
@@ -252,6 +264,9 @@ final class Theme {
         t.gear = 0xFF1B1420;
         t.icons = new Icons.Style(0xFFE8E6F0, 0, 0xFFFFB547, 0xFFFFE9A8, 0xFF6FD3FF, 0xFFFFFFFF, 0xFFFFD24D);
         t.nowIcons = new Icons.Style(0xFFFFFFFF, 0, 0xFFFFF1C9, 0xFFFFF1C9, 0xFF1B1420, 0xFFFFFFFF, 0xFFFFF1C9);
+        t.good = 0xFF4FD1A5;
+        t.bad = 0xFFFF7A6B;
+        t.mid = 0xFFFFD24D;
         return t;
     }
 }

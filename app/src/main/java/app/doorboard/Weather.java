@@ -65,7 +65,8 @@ final class Weather {
         final boolean ready = Prefs.weatherReady(app);
         final long now = System.currentTimeMillis();
         SharedPreferences sp = Prefs.get(app);
-        final String key = Prefs.lat(app) + "," + Prefs.lon(app);
+        // The endpoint is part of the key, so the switch to "complete" fetches afresh once.
+        final String key = "complete:" + Prefs.lat(app) + "," + Prefs.lon(app);
         final boolean keyChanged = ready && !key.equals(sp.getString("cacheKey", ""));
         final boolean forecastDue = ready && (keyChanged || now >= sp.getLong(FORECAST + "next", 0L));
         final boolean nowcastDue = ready && (keyChanged || now >= sp.getLong(NOWCAST + "next", 0L));
@@ -196,7 +197,8 @@ final class Weather {
     }
 
     private String forecastUrl() {
-        return "https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" + Prefs.lat(app) + "&lon=" + Prefs.lon(app);
+        // "complete" rather than "compact", for the wind gusts on the ride card.
+        return "https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=" + Prefs.lat(app) + "&lon=" + Prefs.lon(app);
     }
 
     private String nowcastUrl() {
@@ -259,6 +261,8 @@ final class Weather {
             if (d != null) {
                 h.temp = d.optDouble("air_temperature", Double.NaN);
                 h.wind = d.optDouble("wind_speed", Double.NaN);
+                h.windFrom = d.optDouble("wind_from_direction", Double.NaN);
+                h.gust = d.optDouble("wind_speed_of_gust", Double.NaN);
             }
             JSONObject next1 = data.optJSONObject("next_1_hours");
             if (next1 != null) {

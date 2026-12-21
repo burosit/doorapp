@@ -19,7 +19,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-public class MainActivity extends Activity implements BoardView.Listener, Weather.Listener {
+public class MainActivity extends Activity implements BoardView.Listener, Weather.Listener, Power.Listener {
     private static final long TAP_AWAKE = 3 * 60000L;
     private static final int SCREEN_SLEEP = 0;
     private static final int SCREEN_ON = 1;
@@ -28,6 +28,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
     private final Handler handler = new Handler(Looper.getMainLooper());
     private BoardView board;
     private Weather weather;
+    private Power power;
     private Daily daily;
     private List<Schedule.Window> windows;
     private boolean resumed;
@@ -67,6 +68,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
         board = new BoardView(this, this, new Fonts(getAssets()));
         setContentView(board);
         weather = new Weather(this);
+        power = new Power(this);
         daily = new Daily(this);
     }
 
@@ -154,12 +156,16 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
         }
 
         // Only fetch while the board is actually showing weather.
-        if (!dim) weather.refreshIfDue(this);
+        if (!dim) {
+            weather.refreshIfDue(this);
+            power.refreshIfDue(this);
+        }
 
         long minute = now / 60000L;
         if (minute != lastMinute) {
             lastMinute = minute;
             pushWeather();
+            pushPower();
         }
     }
 
@@ -199,6 +205,22 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
             }
         }
         board.setWeather(weather.forecast, weather.nowcast, ready, status, Prefs.place(this));
+        board.setRide(ready ? Ride.next(weather.forecast, System.currentTimeMillis(),
+                Prefs.rideWork(this), Prefs.rideHome(this)) : null);
+    }
+
+    @Override
+    public void onPowerChanged() {
+        pushPower();
+    }
+
+    private void pushPower() {
+        boolean on = Prefs.powerProduct(this).length() > 0;
+        String status = null;
+        if (power.error != null) {
+            status = power.day == null ? "Can't get prices: " + power.error : null;
+        }
+        board.setPower(power.day, on, status);
     }
 
     @Override

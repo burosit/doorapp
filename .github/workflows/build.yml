@@ -47,7 +47,7 @@ jobs:
         run: |
           mkdir -p /tmp/apk
           cp app/build/outputs/apk/release/app-release.apk /tmp/apk/Doorboard.apk
-          printf '{"versionCode": %d, "versionName": "2.0.%d"}\n' $((100 + RUN)) "$RUN" > /tmp/apk/version.json
+          printf '{"versionCode": %d, "versionName": "2.1.%d"}\n' $((100 + RUN)) "$RUN" > /tmp/apk/version.json
           printf "The newest Doorboard build, made by GitHub Actions from the main branch.\n" > /tmp/apk/README.md
           cd /tmp/apk
           git init -q

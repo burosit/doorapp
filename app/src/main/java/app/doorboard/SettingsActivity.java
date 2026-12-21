@@ -52,6 +52,12 @@ public class SettingsActivity extends Activity {
     private int availableVersion;
     private File downloaded;
     private final List<Schedule.Window> windows = new ArrayList<>();
+    private RadioGroup plans;
+    private final List<RadioButton> planButtons = new ArrayList<>();
+    private int rideWork;
+    private int rideHome;
+    private Button rideWorkButton;
+    private Button rideHomeButton;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -140,6 +146,53 @@ public class SettingsActivity extends Activity {
         lat = field(col, "Latitude", number);
         lon = field(col, "Longitude", number);
 
+        // Ride
+        col.addView(heading("Ride to Nordhavn"));
+        col.addView(body("The board shows the wind for your bike ride from Emdrup station to Nordhavn station "
+                + "and back, on weekdays, for the hour after each time below."));
+        LinearLayout rideRow = new LinearLayout(this);
+        rideRow.setOrientation(LinearLayout.HORIZONTAL);
+        rideRow.setGravity(Gravity.CENTER_VERTICAL);
+        rideRow.addView(inline("Leave for work"));
+        rideWorkButton = new Button(this);
+        rideWorkButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickRide(true);
+            }
+        });
+        rideRow.addView(rideWorkButton, wrap());
+        rideRow.addView(inline("    Leave work"));
+        rideHomeButton = new Button(this);
+        rideHomeButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pickRide(false);
+            }
+        });
+        rideRow.addView(rideHomeButton, wrap());
+        col.addView(rideRow);
+
+        // Power
+        col.addView(heading("Power prices"));
+        col.addView(body("The cheapest times for a 4-hour and a 1-hour wash in the next 24 hours, with grid "
+                + "tariffs, taxes and VAT included. Prices come from Str\u00F8mligning (stromligning.dk), which "
+                + "gets the location below to find your grid company. After the published prices, it uses "
+                + "Str\u00F8mligning's forecast, marked \"est.\" on the board. Your plan only changes the price "
+                + "shown, not which hours are cheapest."));
+        plans = new RadioGroup(this);
+        plans.setOrientation(RadioGroup.VERTICAL);
+        for (String[] plan : Power.PRODUCTS) {
+            RadioButton b = new RadioButton(this);
+            b.setId(View.generateViewId());
+            b.setText(plan[1]);
+            b.setTag(plan[0]);
+            b.setPadding(b.getPaddingLeft(), dp(4), 0, dp(4));
+            plans.addView(b);
+            planButtons.add(b);
+        }
+        col.addView(plans);
+
         // Updates
         col.addView(heading("Updates"));
         col.addView(body("You have version " + versionName() + ". New versions are downloaded from the public "
@@ -161,6 +214,8 @@ public class SettingsActivity extends Activity {
         TextView about = body("Weather data from MET Norway (api.met.no), licensed under CC BY 4.0: "
                 + "https://creativecommons.org/licenses/by/4.0/ . The data is shown as graphs and rounded, "
                 + "and is otherwise unchanged. Doorboard is not made by or linked to MET Norway, NRK or Yr. "
+                + "Electricity prices from Str\u00F8mligning (https://stromligning.dk), under CC BY-NC 4.0, "
+                + "for personal use. "
                 + "Fonts: Manrope, DM Sans, Fraunces, Figtree and Plus Jakarta Sans, under the SIL Open Font License. "
                 + "QR codes made with ZXing, under the Apache License 2.0.");
         Linkify.addLinks(about, Linkify.WEB_URLS);
@@ -202,6 +257,13 @@ public class SettingsActivity extends Activity {
         windows.clear();
         windows.addAll(Schedule.load(this));
         renderWindows();
+        String plan = Prefs.powerProduct(this);
+        for (RadioButton b : planButtons) {
+            if (plan.equals(b.getTag())) plans.check(b.getId());
+        }
+        rideWork = Prefs.rideWork(this);
+        rideHome = Prefs.rideHome(this);
+        showRideTimes();
     }
 
     private void save() {
@@ -223,6 +285,11 @@ public class SettingsActivity extends Activity {
             if (b.isChecked()) e.putString("theme", (String) b.getTag());
         }
         e.putString("windows", Schedule.format(windows));
+        for (RadioButton b : planButtons) {
+            if (b.isChecked()) e.putString("powerProduct", (String) b.getTag());
+        }
+        e.putInt("rideWork", rideWork);
+        e.putInt("rideHome", rideHome);
         e.apply();
         Schedule.scheduleNextWake(this);
     }
@@ -370,6 +437,32 @@ public class SettingsActivity extends Activity {
         } catch (ActivityNotFoundException e) {
             updateStatus.setText("Couldn't open the install screen.");
         }
+    }
+
+    private void showRideTimes() {
+        rideWorkButton.setText(String.format(Locale.US, "%02d:%02d", rideWork / 60, rideWork % 60));
+        rideHomeButton.setText(String.format(Locale.US, "%02d:%02d", rideHome / 60, rideHome % 60));
+    }
+
+    private void pickRide(final boolean toWork) {
+        int m = toWork ? rideWork : rideHome;
+        new TimePickerDialog(this, new TimePickerDialog.OnTimeSetListener() {
+            @Override
+            public void onTimeSet(android.widget.TimePicker picker, int hour, int minute) {
+                if (toWork) rideWork = hour * 60 + minute;
+                else rideHome = hour * 60 + minute;
+                showRideTimes();
+            }
+        }, m / 60, m % 60, true).show();
+    }
+
+    private TextView inline(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        t.setTextColor(TEXT);
+        t.setPadding(0, 0, dp(8), 0);
+        return t;
     }
 
     private Button timeButton(final Schedule.Window w, final boolean isStart) {

@@ -27,9 +27,12 @@ final class Painter {
     static final float H = 800f;
     private static final double RAIN_THRESHOLD = 0.1;
     private static final int HOURS = 24;
-    private static final int VISIBLE_HOURS = 12;
+    private static final int VISIBLE_HOURS = 8;
+    /** The left column (hours, song) ends here; the ride and power cards fill the rest. */
+    private static final float LEFT_END = 820f;
+    private static final float RIGHT = 840f;
     private static final float HX = 72f;
-    private static final float HW = 1136f;
+    private static final float HW = LEFT_END - 32f - HX;
     private static final int WHITE = 0xFFFFFFFF;
 
     // What to show. Set by BoardView before each draw.
@@ -51,13 +54,18 @@ final class Painter {
     boolean charging = true;
     boolean dimmed;
     float scroll;
+    List<Ride.Leg> ride;
+    Prices.Day power;
+    /** False when the person has switched the power card off. */
+    boolean powerOn = true;
+    String powerStatus;
 
     // Results of the last draw, in design units except scale and offsets.
     float scale = 1f;
     float ox;
     float oy;
     float maxScroll;
-    final RectF hoursArea = new RectF(0f, 356f, W, 606f);
+    final RectF hoursArea = new RectF(0f, 356f, LEFT_END + 10f, 606f);
     final RectF gearArea = new RectF();
 
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -114,6 +122,8 @@ final class Painter {
         }
         drawHours(c, t);
         drawSong(c, t);
+        drawRide(c, t);
+        drawPower(c, t);
         c.restore();
     }
 
@@ -250,8 +260,8 @@ final class Painter {
     }
 
     private void drawHours(Canvas c, Theme t) {
-        card(c, t, 40f, 356f, 1240f, 606f, t.card);
-        hoursArea.set(0f, 356f, W, 606f);
+        card(c, t, 40f, 356f, LEFT_END, 606f, t.card);
+        hoursArea.set(0f, 356f, LEFT_END + 10f, 606f);
 
         List<Wx.Hour> list = hourList();
         int n = list.size();
@@ -259,7 +269,7 @@ final class Painter {
         if (n == 0) {
             maxScroll = 0f;
             text(c, weatherReady ? "Waiting for the forecast" : "The forecast shows here once weather is set up",
-                    W / 2f, 495f, 17f, font(t.bodyFont), t.muted, Paint.Align.CENTER);
+                    (40f + LEFT_END) / 2f, 495f, 17f, font(t.bodyFont), t.muted, Paint.Align.CENTER);
             return;
         }
         float colW = HW / Math.min(VISIBLE_HOURS, n);
@@ -268,10 +278,12 @@ final class Painter {
         if (scroll < 0f) scroll = 0f;
 
         if (maxScroll > 0f) {
-            text(c, "Swipe for more", 1076f, 393f, 12f, font(t.bodyFont), t.muted, Paint.Align.RIGHT);
-            fillRound(c, 1088f, 386.5f, 1208f, 391.5f, 2.5f, t.scrollTrack);
+            float trackR = HX + HW;
+            float trackL = trackR - 120f;
+            text(c, "Swipe for more", trackL - 12f, 393f, 12f, font(t.bodyFont), t.muted, Paint.Align.RIGHT);
+            fillRound(c, trackL, 386.5f, trackR, 391.5f, 2.5f, t.scrollTrack);
             float thumb = Math.max(12f, 120f * HW / (colW * n));
-            float tx = 1088f + (scroll / maxScroll) * (120f - thumb);
+            float tx = trackL + (scroll / maxScroll) * (120f - thumb);
             fillRound(c, tx, 386.5f, tx + thumb, 391.5f, 2.5f, t.scrollThumb);
         }
 
@@ -390,7 +402,7 @@ final class Painter {
         float top = 626f;
         float bottom = 764f;
         boolean inCard = t.songCard != 0;
-        if (inCard) card(c, t, 40f, top, 1240f, bottom, t.songCard);
+        if (inCard) card(c, t, 40f, top, LEFT_END, bottom, t.songCard);
 
         // QR tile
         if (t.qrInset) {
@@ -401,10 +413,10 @@ final class Painter {
         }
         if (qr != null) drawQr(c, 109f, (top + bottom) / 2f, 112f, t.qrDark);
 
-        float gx = inCard ? 1168f : 1196f;
+        float gx = inCard ? LEFT_END - 72f : LEFT_END - 44f;
         float gy = inCard ? 706f : 720f;
         drawGear(c, gx + 22f, gy + 22f, t.gear);
-        gearArea.set(gx - 24f, gy - 24f, Math.min(W, gx + 70f), Math.min(H, gy + 70f));
+        gearArea.set(gx - 24f, gy - 24f, Math.min(RIGHT, gx + 70f), Math.min(H, gy + 70f));
 
         float tx = 202f;
         float maxW = gx - 16f - tx;
@@ -417,6 +429,180 @@ final class Painter {
         fit(c, songTitle, tx, 690f, maxW, t.titleSize, font(t.titleFont), t.songFg);
         fit(c, songArtist, tx, 722f, maxW, t.artistSize, font(t.bodyFont), t.songFg);
         if (songTag != null) fit(c, songTag, tx, 748f, maxW, 14f, font(t.bodyFont), t.songMuted);
+    }
+
+    private void drawRide(Canvas c, Theme t) {
+        float top = 356f;
+        float bottom = 532f;
+        card(c, t, RIGHT, top, 1240f, bottom, t.card);
+        float x = RIGHT + 28f;
+        float right = 1212f;
+        label(c, "RIDE TO NORDHAVN", x, top + 37f, t.muted);
+        if (ride == null || ride.isEmpty()) {
+            wrap(c, !weatherReady ? "Wind for your ride shows once weather is set up"
+                    : (forecast == null ? "Wind for your ride shows once the forecast is in"
+                    : "The forecast doesn't reach your next ride yet"),
+                    x, top + 92f, right - x, 17f, 24f, font(t.bodyFont), t.muted, 3);
+            return;
+        }
+        for (int i = 0; i < ride.size() && i < 2; i++) {
+            Ride.Leg leg = ride.get(i);
+            float rowTop = top + 56f + i * 60f;
+            int color = leg.kind == Ride.TAIL ? t.good : (leg.kind == Ride.HEAD ? t.bad
+                    : (leg.kind == Ride.SIDE ? t.mid : t.muted));
+            float cx = x + 22f;
+            float cy = rowTop + 26f;
+            p.setShader(null);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(withAlpha(color, 0.18f));
+            c.drawCircle(cx, cy, 22f, p);
+            if (leg.kind == Ride.CALM) {
+                p.setColor(color);
+                c.drawCircle(cx, cy, 4f, p);
+            } else {
+                drawArrow(c, cx, cy, (float) leg.towards, color);
+            }
+
+            float tx = x + 60f;
+            String when = clockFmt.format(new Date(leg.start));
+            if (!"Today".equals(leg.day)) when = leg.day + " " + when;
+            fit(c, (leg.toWork ? "To work, " : "Home, ") + when, tx, rowTop + 15f, right - tx, 13f,
+                    font(t.bodyFont), t.muted);
+
+            String kind = Ride.kindName(leg.kind);
+            String speed = " " + Math.round(leg.speed) + " m/s";
+            StringBuilder extra = new StringBuilder();
+            if (leg.side != null) extra.append(" ").append(leg.side);
+            if (!Double.isNaN(leg.gust) && leg.kind != Ride.CALM && Math.round(leg.gust) > Math.round(leg.speed)) {
+                extra.append(extra.length() > 0 ? ", " : " ").append("gusts ").append(Math.round(leg.gust));
+            }
+            Typeface bold = font(t.boldFont);
+            float y = rowTop + 42f;
+            float w1 = measure(kind, 22f, bold);
+            float w2 = measure(speed, 22f, bold);
+            String more = extra.toString();
+            float w3 = measure(more, 14f, font(t.bodyFont));
+            if (tx + w1 + w2 + w3 > right && leg.side != null) {
+                more = " " + leg.side;
+                w3 = measure(more, 14f, font(t.bodyFont));
+            }
+            if (tx + w1 + w2 + w3 > right) more = "";
+            text(c, kind, tx, y, 22f, bold, color, Paint.Align.LEFT);
+            text(c, speed, tx + w1, y, 22f, bold, t.fg, Paint.Align.LEFT);
+            if (more.length() > 0) text(c, more, tx + w1 + w2, y, 14f, font(t.bodyFont), t.muted, Paint.Align.LEFT);
+        }
+    }
+
+    /** An arrow pointing the way the wind pushes, where straight up is the way you ride. */
+    private void drawArrow(Canvas c, float cx, float cy, float degrees, int color) {
+        c.save();
+        c.rotate(degrees, cx, cy);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(3f);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        p.setStrokeJoin(Paint.Join.ROUND);
+        p.setColor(color);
+        c.drawLine(cx, cy + 10f, cx, cy - 10f, p);
+        path.reset();
+        path.moveTo(cx - 8f, cy - 2f);
+        path.lineTo(cx, cy - 10f);
+        path.lineTo(cx + 8f, cy - 2f);
+        c.drawPath(path, p);
+        c.restore();
+    }
+
+    private void drawPower(Canvas c, Theme t) {
+        float top = 552f;
+        float bottom = 764f;
+        card(c, t, RIGHT, top, 1240f, bottom, t.card);
+        float x = RIGHT + 28f;
+        float right = 1212f;
+        label(c, "CHEAPEST POWER", x, top + 37f, t.muted);
+        if (!powerOn) {
+            wrap(c, "Power prices are switched off in Settings", x, top + 92f, right - x, 17f, 24f,
+                    font(t.bodyFont), t.muted, 3);
+            return;
+        }
+        List<Prices.Window> four = power == null ? new ArrayList<Prices.Window>() : Prices.cheapest(power, now, 4, 3);
+        List<Prices.Window> one = power == null ? new ArrayList<Prices.Window>() : Prices.cheapest(power, now, 1, 1);
+        if (four.isEmpty() && one.isEmpty()) {
+            String msg = powerStatus != null && powerStatus.length() > 0 ? powerStatus : "Getting prices\u2026";
+            wrap(c, msg, x, top + 92f, right - x, 17f, 24f, font(t.bodyFont), t.muted, 3);
+            return;
+        }
+        Prices.Price cur = power.at(now);
+        if (cur != null) {
+            text(c, "Now " + kr(cur.price), right, top + 37f, 12f, font(t.bodyFont), t.muted, Paint.Align.RIGHT);
+        }
+
+        float tx = x + 62f;
+        float[] ys = {top + 70f, top + 97f, top + 122f};
+        for (int i = 0; i < four.size(); i++) {
+            Prices.Window w = four.get(i);
+            if (i == 0) text(c, "4 h wash", x, ys[i], 13f, font(t.bodyFont), t.muted, Paint.Align.LEFT);
+            boolean best = i == 0;
+            text(c, span(w), tx, ys[i], best ? 20f : 17f, font(best ? t.boldFont : t.bodyFont),
+                    best ? t.good : t.fg, Paint.Align.LEFT);
+            text(c, (w.forecast ? "est. " : "") + kr(w.average), right, ys[i], best ? 15f : 14f,
+                    font(t.bodyFont), t.muted, Paint.Align.RIGHT);
+        }
+        if (!one.isEmpty()) {
+            Prices.Window w = one.get(0);
+            float y = top + 154f;
+            text(c, "1 h wash", x, y, 13f, font(t.bodyFont), t.muted, Paint.Align.LEFT);
+            text(c, span(w), tx, y, 20f, font(t.boldFont), t.good, Paint.Align.LEFT);
+            text(c, (w.forecast ? "est. " : "") + kr(w.average), right, y, 15f, font(t.bodyFont), t.muted,
+                    Paint.Align.RIGHT);
+        }
+
+        // The next 24 hours as small bars, with the 4-hour windows picked out.
+        List<Prices.Price> strip = power.from(now, 24);
+        if (strip.size() < 2) return;
+        double min = Double.MAX_VALUE;
+        double max = -Double.MAX_VALUE;
+        for (Prices.Price pr : strip) {
+            min = Math.min(min, pr.price);
+            max = Math.max(max, pr.price);
+        }
+        if (max - min < 0.01) max = min + 0.01;
+        float gap = 3f;
+        float bw = (right - x - 23f * gap) / 24f;
+        float base = bottom - 18f;
+        for (int i = 0; i < strip.size(); i++) {
+            Prices.Price pr = strip.get(i);
+            int color = t.line;
+            for (int k = 0; k < four.size(); k++) {
+                Prices.Window w = four.get(k);
+                if (pr.time >= w.start && pr.time < w.end) color = k == 0 ? t.good : withAlpha(t.good, 0.45f);
+            }
+            float h = 5f + (float) ((pr.price - min) / (max - min)) * 19f;
+            float bx = x + i * (bw + gap);
+            fillRound(c, bx, base - h, bx + bw, base, 2f, color);
+        }
+    }
+
+    /** "23:00\u201303:00", with the weekday in front for a daytime window that isn't today. */
+    private String span(Prices.Window w) {
+        String s = clockFmt.format(new Date(w.start)) + "\u2013" + clockFmt.format(new Date(w.end));
+        cal.setTimeInMillis(now);
+        int today = cal.get(Calendar.DAY_OF_YEAR);
+        cal.setTimeInMillis(w.start);
+        if (cal.get(Calendar.DAY_OF_YEAR) != today && cal.get(Calendar.HOUR_OF_DAY) >= 6) {
+            s = dayFmt.format(new Date(w.start)) + " " + s;
+        }
+        return s;
+    }
+
+    private static String kr(double v) {
+        return String.format(Locale.US, "%.2f kr", v);
+    }
+
+    private float measure(String s, float size, Typeface tf) {
+        tp.setTypeface(tf);
+        tp.setTextSize(size);
+        tp.setLetterSpacing(0f);
+        return tp.measureText(s);
     }
 
     private void drawQr(Canvas c, float cx, float cy, float size, int color) {

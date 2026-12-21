@@ -11,6 +11,9 @@ final class Wx {
         long time;
         double temp = Double.NaN;
         double wind = Double.NaN;
+        /** Where the wind comes from, in degrees clockwise from north. */
+        double windFrom = Double.NaN;
+        double gust = Double.NaN;
         double precip = Double.NaN;
         String symbol;
     }
