@@ -14,6 +14,8 @@ final class BoardView extends View {
         void onSettingsTapped();
 
         void onBoardTapped();
+
+        void onNotesTapped();
     }
 
     /** After this long without a touch, the hourly forecast slides back to the current hour. */
@@ -85,11 +87,14 @@ final class BoardView extends View {
         invalidate();
     }
 
-    void setDaily(Daily.Song s, boolean[][] code) {
-        painter.songTitle = s == null ? null : s.title;
-        painter.songArtist = s == null ? null : s.artist;
-        painter.songTag = s == null ? null : s.tag;
-        painter.qr = code;
+    void setNotes(String text) {
+        java.util.List<String> lines = new java.util.ArrayList<>();
+        for (String l : text.split("\n")) {
+            String t = l.trim();
+            if (t.length() > 0) lines.add(t);
+        }
+        if (lines.equals(painter.notes)) return;
+        painter.notes = lines;
         invalidate();
     }
 
@@ -245,6 +250,10 @@ final class BoardView extends View {
             listener.onSettingsTapped();
             return;
         }
+        if (painter.notesArea.contains(x, y)) {
+            listener.onNotesTapped();
+            return;
+        }
         if (painter.powerArea.contains(x, y) && painter.powerOn && painter.power != null) setPopup(true);
         listener.onBoardTapped();
     }
@@ -255,6 +264,7 @@ final class BoardView extends View {
             scroller.forceFinished(true);
             popupScroll = 0f;
             painter.selected = 0L;
+            painter.popupTab = 0;
             postDelayed(closePopup, POPUP_CLOSE_AFTER);
         }
         if (painter.powerOpen != open) {

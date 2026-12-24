@@ -29,11 +29,9 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
     private BoardView board;
     private Weather weather;
     private Power power;
-    private Daily daily;
     private List<Schedule.Window> windows;
     private boolean resumed;
     private int screenState = -1;
-    private long shownDay = -1;
     private long lastMinute = -1;
 
     private final BroadcastReceiver batteryReceiver = new BroadcastReceiver() {
@@ -69,7 +67,6 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
         setContentView(board);
         weather = new Weather(this);
         power = new Power(this);
-        daily = new Daily(this);
     }
 
     @Override
@@ -148,12 +145,7 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
         applyScreen(awake ? SCREEN_ON : (dim ? SCREEN_DIM : SCREEN_SLEEP));
         board.setDimmed(dim);
 
-        long day = Daily.dayNumber(now);
-        if (day != shownDay) {
-            shownDay = day;
-            Daily.Song s = daily.song(day);
-            board.setDaily(s, s == null ? null : Qr.encode(s.url));
-        }
+        board.setNotes(Prefs.notes(this));
 
         // Only fetch while the board is actually showing weather.
         if (!dim) {
@@ -226,6 +218,11 @@ public class MainActivity extends Activity implements BoardView.Listener, Weathe
     @Override
     public void onSettingsTapped() {
         startActivity(new Intent(this, SettingsActivity.class));
+    }
+
+    @Override
+    public void onNotesTapped() {
+        startActivity(new Intent(this, NotesActivity.class));
     }
 
     @Override

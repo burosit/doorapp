@@ -15,7 +15,7 @@ android {
         minSdk 21
         targetSdk 34
         versionCode 100 + buildNumber
-        versionName "2.3.${buildNumber}"
+        versionName "2.4.${buildNumber}"
     }
 
     signingConfigs {
@@ -48,6 +48,4 @@ android {
 }
 
 dependencies {
-    // 3.3.0 is the last ZXing core that runs on Android versions before 7.
-    implementation 'com.google.zxing:core:3.3.0'
 }

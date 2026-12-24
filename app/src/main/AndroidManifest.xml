@@ -37,6 +37,15 @@
             android:theme="@style/SettingsTheme"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".NotesActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode"
+            android:exported="false"
+            android:label="Things to remember"
+            android:screenOrientation="landscape"
+            android:theme="@style/SettingsTheme"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
         <!-- Alarms from the app's own schedule. Not reachable by other apps. -->
         <receiver
             android:name=".WakeReceiver"

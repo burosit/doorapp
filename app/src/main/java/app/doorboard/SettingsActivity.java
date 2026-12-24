@@ -216,8 +216,7 @@ public class SettingsActivity extends Activity {
                 + "and is otherwise unchanged. Doorboard is not made by or linked to MET Norway, NRK or Yr. "
                 + "Electricity prices from Str\u00F8mligning (https://stromligning.dk), under CC BY-NC 4.0, "
                 + "for personal use. "
-                + "Fonts: Manrope, DM Sans, Fraunces, Figtree and Plus Jakarta Sans, under the SIL Open Font License. "
-                + "QR codes made with ZXing, under the Apache License 2.0.");
+                + "Fonts: Manrope, DM Sans, Fraunces, Figtree and Plus Jakarta Sans, under the SIL Open Font License.");
         Linkify.addLinks(about, Linkify.WEB_URLS);
         about.setMovementMethod(LinkMovementMethod.getInstance());
         col.addView(about);

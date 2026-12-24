@@ -1,5 +1,6 @@
 package app.doorboard;
 
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
 import android.graphics.LinearGradient;
@@ -15,8 +16,10 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Draws the whole board in a fixed 1280 x 800 design space, scaled to fit the screen.
@@ -46,10 +49,8 @@ final class Painter {
     String status = "";
     double lat = 55.72;
     double lon = 12.54;
-    String songTitle;
-    String songArtist;
-    String songTag;
-    boolean[][] qr;
+    /** Things to remember, one per item. */
+    List<String> notes = new ArrayList<>();
     int battery = -1;
     boolean charging = true;
     boolean dimmed;
@@ -64,7 +65,7 @@ final class Painter {
     float popupScroll;
     long selected;
     /** Which page of the price pop-up shows: 0 = timeline, 1 = when to wash. */
-    int popupTab = 1;
+    int popupTab = 0;
     final RectF tabTimeline = new RectF(112f, 76f, 268f, 132f);
     final RectF tabWash = new RectF(276f, 76f, 476f, 132f);
 
@@ -75,6 +76,7 @@ final class Painter {
     float maxScroll;
     final RectF hoursArea = new RectF(0f, 356f, LEFT_END + 10f, 606f);
     final RectF gearArea = new RectF();
+    final RectF notesArea = new RectF();
     final RectF powerArea = new RectF(RIGHT, 552f, 1240f, 764f);
     final RectF panelArea = new RectF(80f, 60f, 1200f, 740f);
     final RectF chartArea = new RectF(80f, 232f, 1200f, 660f);
@@ -135,7 +137,7 @@ final class Painter {
             drawWeatherMessage(c, t);
         }
         drawHours(c, t);
-        drawSong(c, t);
+        drawNotes(c, t);
         drawRide(c, t);
         drawPower(c, t);
         if (powerOpen) drawPricePopup(c, t);
@@ -237,7 +239,7 @@ final class Painter {
         double wind = fresh && !Double.isNaN(nowcast.wind) ? nowcast.wind : (cur != null ? cur.wind : Double.NaN);
         String sym = currentSymbol();
 
-        Icons.draw(c, sym, 516f, 150f, 96f, t.nowIcons, p);
+        icon(c, sym, 516f, 150f, 96f, t.nowIcons);
         String ts = formatTemp(temp);
         Typeface tf = font(t.tempFont);
         float size = t.tempSize;
@@ -371,7 +373,7 @@ final class Painter {
             } else {
                 text(c, hourFmt.format(new Date(hr.time)), cx, 422f, 14f, font(t.bodyFont), t.muted, Paint.Align.CENTER);
             }
-            Icons.draw(c, hr.symbol, cx, 447f, 34f, t.icons, p);
+            icon(c, hr.symbol, cx, 447f, 34f, t.icons);
         }
 
         // Temperature curve with a soft fill under it.
@@ -439,37 +441,44 @@ final class Painter {
         c.restore();
     }
 
-    private void drawSong(Canvas c, Theme t) {
+    private void drawNotes(Canvas c, Theme t) {
         float top = 626f;
         float bottom = 764f;
         boolean inCard = t.songCard != 0;
         if (inCard) card(c, t, 40f, top, LEFT_END, bottom, t.songCard);
-
-        // QR tile
-        if (t.qrInset) {
-            fillRound(c, 44f, top + 4f, 174f, bottom - 4f, t.qrRadius, WHITE);
-        } else {
-            fillRound(c, 40f, top, 178f, bottom, t.qrRadius, WHITE);
-            if (t.qrBorder != 0) strokeRound(c, 40.5f, top + 0.5f, 177.5f, bottom - 0.5f, t.qrRadius, t.qrBorder, 1f);
-        }
-        if (qr != null) drawQr(c, 109f, (top + bottom) / 2f, 112f, t.qrDark);
 
         float gx = inCard ? LEFT_END - 72f : LEFT_END - 44f;
         float gy = inCard ? 706f : 720f;
         drawGear(c, gx + 22f, gy + 22f, t.gear);
         gearArea.set(gx - 24f, gy - 24f, Math.min(RIGHT, gx + 70f), Math.min(H, gy + 70f));
 
-        float tx = 202f;
-        float maxW = gx - 16f - tx;
-        if (songTitle == null) {
-            label(c, "SONG OF THE DAY", tx, 648f, t.songMuted);
-            fit(c, "No songs in the list yet", tx, 690f, maxW, 20f, font(t.bodyFont), t.songMuted);
+        float tx = inCard ? 68f : 44f;
+        float maxW = gx - 30f - tx;
+        notesArea.set(40f, top, gx - 26f, bottom);
+        label(c, "REMEMBER", tx, 652f, t.songMuted);
+        Typeface body = font(t.bodyFont);
+        if (notes.isEmpty()) {
+            fit(c, "Tap here to add things to remember", tx, 694f, maxW, 20f, body, t.songMuted);
             return;
         }
-        label(c, "SONG OF THE DAY", tx, 648f, t.songMuted);
-        fit(c, songTitle, tx, 690f, maxW, t.titleSize, font(t.titleFont), t.songFg);
-        fit(c, songArtist, tx, 722f, maxW, t.artistSize, font(t.bodyFont), t.songFg);
-        if (songTag != null) fit(c, songTag, tx, 748f, maxW, 14f, font(t.bodyFont), t.songMuted);
+        // Up to three lines in each of two columns.
+        int shown = Math.min(notes.size(), 6);
+        int perCol = 3;
+        int cols = shown > perCol ? 2 : 1;
+        float colW = (maxW - (cols - 1) * 24f) / cols;
+        for (int i = 0; i < shown; i++) {
+            int col = i / perCol;
+            int row = i % perCol;
+            float x = tx + col * (colW + 24f);
+            float y = 688f + row * 30f;
+            String s = notes.get(i);
+            if (i == shown - 1 && notes.size() > shown) s = "+" + (notes.size() - shown + 1) + " more";
+            p.setShader(null);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(t.songMuted);
+            c.drawCircle(x + 4f, y - 7f, 3.5f, p);
+            fit(c, s, x + 16f, y, colW - 16f, 20f, body, t.songFg);
+        }
     }
 
     private void drawRide(Canvas c, Theme t) {
@@ -690,10 +699,16 @@ final class Painter {
         for (Prices.Price pr : list) {
             if (pr.time == selected) pick = pr;
         }
-        String when = dayWord(pick.time) + " " + clockFmt.format(new Date(pick.time)) + "\u2013"
-                + clockFmt.format(new Date(pick.time + Prices.HOUR));
-        text(c, when, POP_X, 168f, 32f, font(t.boldFont), t.fg, Paint.Align.LEFT);
         Typeface bold = font(t.boldFont);
+        String when = washDateFmt.format(new Date(pick.time)) + "  " + clockFmt.format(new Date(pick.time)) + "\u2013"
+                + clockFmt.format(new Date(pick.time + Prices.HOUR));
+        text(c, when, POP_X, 168f, 32f, bold, t.fg, Paint.Align.LEFT);
+        String rel = relative(pick.time);
+        if (rel.equals("Start now")) rel = "Now";
+        if (rel.length() > 0) {
+            text(c, rel, POP_X + measure(when, 32f, bold) + 14f, 168f, 18f, font(t.bodyFont), t.muted,
+                    Paint.Align.LEFT);
+        }
         String price = kr(pick.price);
         text(c, price, 1160f, 168f, 32f, bold, t.fg, Paint.Align.RIGHT);
         if (pick.forecast) {
@@ -704,8 +719,9 @@ final class Painter {
         if (!best.isEmpty()) {
             Prices.Window w = best.get(0);
             String hours = clockFmt.format(new Date(w.start)) + "\u2013" + clockFmt.format(new Date(w.end));
-            text(c, "Cheapest 4 hours: " + dayWord(w.start) + " " + hours + ", " + (w.forecast ? "est. " : "")
-                    + kr(w.average), POP_X, 202f, 16f, font(t.bodyFont), t.muted, Paint.Align.LEFT);
+            text(c, "Cheapest 4 hours in the next day: " + washDateFmt.format(new Date(w.start)) + " " + hours
+                    + ", average " + (w.forecast ? "est. " : "") + kr(w.average), POP_X, 202f, 16f,
+                    font(t.bodyFont), t.muted, Paint.Align.LEFT);
         }
 
         // Bars, swipeable sideways.
@@ -761,8 +777,12 @@ final class Painter {
                 p.setStyle(Paint.Style.STROKE);
                 p.setStrokeWidth(1f);
                 p.setColor(t.line);
-                c.drawLine(x0, 250f, x0, 628f, p);
-                text(c, dayFmt.format(new Date(pr.time)), mid, 628f, 13f, font(t.boldFont), t.fg, Paint.Align.CENTER);
+                c.drawLine(x0, 250f, x0, 636f, p);
+                text(c, washDateFmt.format(new Date(pr.time)), x0 + 6f, 630f, 13f, font(t.boldFont), t.fg,
+                        Paint.Align.LEFT);
+            } else if (i == 0) {
+                text(c, "Today, " + washDateFmt.format(new Date(pr.time)), x0 + 6f, 630f, 13f, font(t.boldFont),
+                        t.fg, Paint.Align.LEFT);
             }
             text(c, i == 0 ? "Now" : hourFmt.format(new Date(pr.time)), mid, 604f, 13f,
                     font(i == 0 ? t.boldFont : t.bodyFont), i == 0 ? t.fg : t.muted, Paint.Align.CENTER);
@@ -829,18 +849,22 @@ final class Painter {
                 float top = 202f + j * 152f;
                 float bottom = top + 138f;
                 if (j == 0) {
-                    fillRound(c, x, top, x + colW, bottom, 18f, withAlpha(t.good, 0.16f));
+                    fillRound(c, x, top, x + colW, bottom, 18f, withAlpha(t.fg, 0.12f));
                     strokeRound(c, x + 0.75f, top + 0.75f, x + colW - 0.75f, bottom - 0.75f, 18f,
-                            withAlpha(t.good, 0.7f), 1.5f);
+                            withAlpha(t.fg, 0.45f), 1.5f);
                 } else {
                     fillRound(c, x, top, x + colW, bottom, 18f, withAlpha(t.fg, 0.06f));
                 }
                 float ix = x + 18f;
                 float iw = colW - 36f;
                 label(c, j == 0 ? "CHEAPEST" : (j == 1 ? "2ND CHEAPEST" : "3RD CHEAPEST"), ix, top + 30f,
-                        j == 0 ? t.good : t.muted);
+                        j == 0 ? t.fg : t.muted);
+                // Confirmed prices and estimates in different colours.
+                int status = w.forecast ? t.mid : t.good;
                 String price = kr(w.average);
-                text(c, price, x + colW - 18f, top + 32f, 20f, bold, t.fg, Paint.Align.RIGHT);
+                text(c, price, x + colW - 18f, top + 32f, 20f, bold, status, Paint.Align.RIGHT);
+                text(c, "avg", x + colW - 24f - measure(price, 20f, bold), top + 32f, 13f, body, t.muted,
+                        Paint.Align.RIGHT);
 
                 String date = washDateFmt.format(new Date(w.start));
                 text(c, date, ix, top + 68f, 24f, bold, t.fg, Paint.Align.LEFT);
@@ -854,15 +878,30 @@ final class Painter {
                 text(c, start + " – " + clockFmt.format(new Date(w.end)), ix, top + 100f, 22f, body, t.fg,
                         Paint.Align.LEFT);
 
-                fit(c, ends(w) + (w.forecast ? " · estimate" : " · published price"), ix, top + 126f, iw,
-                        14f, body, t.muted);
+                String endText = ends(w) + "  ·  ";
+                text(c, endText, ix, top + 126f, 14f, body, t.muted, Paint.Align.LEFT);
+                float sx = ix + measure(endText, 14f, body);
+                fit(c, w.forecast ? "Estimate" : "Confirmed price", sx, top + 126f, ix + iw - sx, 14f, bold, status);
             }
         }
         long last = Prices.lastHour(power);
         String upTo = last == 0L ? "" : "Prices known up to " + washDateFmt.format(new Date(last + Prices.HOUR)) + " "
                 + clockFmt.format(new Date(last + Prices.HOUR)) + "  ·  ";
-        text(c, upTo + "Options are at least 12 hours apart  ·  Estimates firm up around 13:00 each day",
-                POP_X, 706f, 14f, body, t.muted, Paint.Align.LEFT);
+        // Legend: what the two price colours mean.
+        float lx = POP_X;
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(t.good);
+        c.drawCircle(lx + 5f, 677f, 5f, p);
+        text(c, "Confirmed price", lx + 16f, 682f, 14f, bold, t.good, Paint.Align.LEFT);
+        lx += 16f + measure("Confirmed price", 14f, bold) + 24f;
+        p.setColor(t.mid);
+        c.drawCircle(lx + 5f, 677f, 5f, p);
+        text(c, "Estimate (firms up around 13:00 each day)", lx + 16f, 682f, 14f, bold, t.mid, Paint.Align.LEFT);
+        text(c, "Prices are the average over the whole slot, kr/kWh", 1160f, 682f, 14f, body, t.muted,
+                Paint.Align.RIGHT);
+        text(c, upTo + "Options are at least 12 hours apart", POP_X, 712f, 14f, body, t.muted, Paint.Align.LEFT);
+
     }
 
     /** "Today", "Tonight", "Tomorrow", or for a start before 06:00 the night it belongs to ("Fri night"). */
@@ -934,31 +973,37 @@ final class Painter {
         return tp.measureText(s);
     }
 
-    private void drawQr(Canvas c, float cx, float cy, float size, int color) {
-        int n = qr.length;
-        if (n == 0) return;
-        float m = size / n;
-        float x0 = cx - size / 2f;
-        float y0 = cy - size / 2f;
-        Path q = new Path();
-        for (int row = 0; row < n; row++) {
-            int col = 0;
-            while (col < qr[row].length) {
-                if (!qr[row][col]) {
-                    col++;
-                    continue;
-                }
-                int start = col;
-                while (col < qr[row].length && qr[row][col]) col++;
-                q.addRect(x0 + start * m, y0 + row * m, x0 + col * m + 0.3f, y0 + (row + 1) * m + 0.3f, Path.Direction.CW);
-            }
+    // ---- Weather icons ----
+
+    private final Map<String, Bitmap> iconCache = new HashMap<>();
+    private float iconScale = -1f;
+    private final Paint iconPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * Draws a weather icon from a picture made at the screen's real resolution. Drawn straight onto
+     * the scaled board, the tablet's graphics chip rendered some shapes (the clouds especially) small
+     * and stretched them, which looked pixelated.
+     */
+    private void icon(Canvas c, String sym, float cx, float cy, float size, Icons.Style st) {
+        if (sym == null) return;
+        if (scale != iconScale) {
+            iconCache.clear();
+            iconScale = scale;
         }
-        p.setShader(null);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(color);
-        p.setAntiAlias(false);
-        c.drawPath(q, p);
-        p.setAntiAlias(true);
+        float box = size * 1.4f;
+        String key = sym + "|" + size + "|" + System.identityHashCode(st);
+        Bitmap b = iconCache.get(key);
+        if (b == null) {
+            int px = Math.max(1, Math.round(box * scale));
+            b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+            Canvas bc = new Canvas(b);
+            bc.scale(px / box, px / box);
+            Icons.draw(bc, sym, box / 2f, box / 2f, size, st, new Paint(Paint.ANTI_ALIAS_FLAG));
+            if (iconCache.size() > 60) iconCache.clear();
+            iconCache.put(key, b);
+        }
+        r.set(cx - box / 2f, cy - box / 2f, cx + box / 2f, cy + box / 2f);
+        c.drawBitmap(b, null, r, iconPaint);
     }
 
     private void drawGear(Canvas c, float cx, float cy, int color) {

@@ -17,6 +17,15 @@ final class Prefs {
         return c.getSharedPreferences("board", Context.MODE_PRIVATE);
     }
 
+    /** Things to remember, one per line. */
+    static String notes(Context c) {
+        return get(c).getString("notes", "");
+    }
+
+    static void setNotes(Context c, String s) {
+        get(c).edit().putString("notes", s.trim()).apply();
+    }
+
     static String email(Context c) {
         return get(c).getString("email", "").trim();
     }

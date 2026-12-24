@@ -15,7 +15,8 @@ It shows:
   the coming week's prices, and "When to wash": the three cheapest start times for a 1-hour wash, a 4-hour wash and
   an 8-hour wash and dry, with weekday and date
 - the battery level, always (and a red banner when it's below 20% and not charging)
-- a song of the day, with a QR code that opens it in Spotify
+- things to remember: tap the card and type them on the tablet's keyboard, one per line. They stay on the
+  board until you delete them, and never leave the tablet
 
 There are four looks to choose from in Settings: Dusk, Linen, Sky and Pop. The screen can switch itself on and off on a schedule.
 
@@ -71,4 +72,3 @@ file yourself from somewhere else: the update button only downloads from this re
   use. Prices after the published day-ahead prices are Strømligning's forecast, marked "est." on the board.
 - Fonts: Manrope, DM Sans, Fraunces, Figtree and Plus Jakarta Sans, under the SIL Open Font License
   (copies in `app/src/main/assets/licenses`).
-- QR codes made with ZXing, under the Apache License 2.0.
