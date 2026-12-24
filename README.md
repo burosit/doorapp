@@ -11,7 +11,9 @@ It shows:
 - the wind for the weekday bike ride from Emdrup station to Nordhavn station and back: tailwind, headwind or
   side wind, with speed and gusts (leaving times are set in Settings)
 - the cheapest times in the next 24 hours for a 4-hour wash (three options) and a 1-hour wash, with grid tariffs,
-  taxes and VAT included, plus a strip of the coming 24 hours' prices. Tap the card to browse 48 hours of prices
+  taxes and VAT included, plus a strip of the coming 24 hours' prices. Tap the card for two pages: a timeline of
+  the coming week's prices, and "When to wash": the three cheapest start times for a 1-hour wash, a 4-hour wash and
+  an 8-hour wash and dry, with weekday and date
 - the battery level, always (and a red banner when it's below 20% and not charging)
 - a song of the day, with a QR code that opens it in Spotify
 

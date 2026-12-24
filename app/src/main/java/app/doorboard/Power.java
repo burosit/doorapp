@@ -162,8 +162,8 @@ final class Power {
     private static String pricesUrl(String product, String grid, long now) {
         long from = now - now % Prices.HOUR;
         // "to" just before a full hour, or the API refuses hourly totals that would end mid-hour.
-        // 49 hours, for the 48-hour price pop-up.
-        long to = from + 49 * Prices.HOUR - 1000L;
+        // 8 days: as far as Strømligning's forecast goes (about a week), for the wash planner.
+        long to = from + 8 * 24 * Prices.HOUR - 1000L;
         return API + "prices?productId=" + product + "&supplierId=" + grid
                 + "&from=" + iso(from) + "&to=" + iso(to) + "&aggregation=1h&forecast=true&lean=true";
     }

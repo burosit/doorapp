@@ -63,6 +63,10 @@ final class Painter {
     boolean powerOpen;
     float popupScroll;
     long selected;
+    /** Which page of the price pop-up shows: 0 = timeline, 1 = when to wash. */
+    int popupTab = 1;
+    final RectF tabTimeline = new RectF(112f, 76f, 268f, 132f);
+    final RectF tabWash = new RectF(276f, 76f, 476f, 132f);
 
     // Results of the last draw, in design units except scale and offsets.
     float scale = 1f;
@@ -85,6 +89,7 @@ final class Painter {
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE d MMMM", Locale.ENGLISH);
     private final SimpleDateFormat hourFmt = new SimpleDateFormat("HH", Locale.ENGLISH);
     private final SimpleDateFormat dayFmt = new SimpleDateFormat("EEE", Locale.ENGLISH);
+    private final SimpleDateFormat washDateFmt = new SimpleDateFormat("EEE d MMM", Locale.ENGLISH);
     private final Calendar cal = Calendar.getInstance();
 
     boolean lowBattery() {
@@ -622,8 +627,12 @@ final class Painter {
 
     private static final float POP_X = 120f;
     private static final float POP_W = 1040f;
-    private static final int POP_VISIBLE = 20;
-    private static final int POP_HOURS = 48;
+    private static final int POP_VISIBLE = 24;
+    /** As far ahead as Strømligning has prices (about a week, mostly its forecast). */
+    private static final int POP_HOURS = 8 * 24;
+    /** The wash planner's three programmes: hours long, and their names. */
+    private static final int[] WASH_HOURS = {1, 4, 8};
+    private static final String[] WASH_NAMES = {"1-hour wash", "4-hour wash", "8 h, wash + dry"};
 
     private List<Prices.Price> popupHours() {
         return power == null ? new ArrayList<Prices.Price>() : power.from(now, POP_HOURS);
@@ -660,9 +669,14 @@ final class Painter {
         c.drawLine(cx - 9f, cy - 9f, cx + 9f, cy + 9f, p);
         c.drawLine(cx - 9f, cy + 9f, cx + 9f, cy - 9f, p);
 
-        label(c, "POWER PRICES", POP_X, 110f, t.muted);
-        text(c, "kr/kWh with grid tariffs, taxes and VAT", 1110f, 110f, 13f, font(t.bodyFont), t.muted,
+        drawTab(c, t, tabTimeline, "Timeline", popupTab == 0);
+        drawTab(c, t, tabWash, "When to wash", popupTab == 1);
+        text(c, "kr/kWh with grid tariffs, taxes and VAT", 1100f, 110f, 13f, font(t.bodyFont), t.muted,
                 Paint.Align.RIGHT);
+        if (popupTab == 1) {
+            drawWashTab(c, t);
+            return;
+        }
 
         List<Prices.Price> list = popupHours();
         if (list.isEmpty()) {
@@ -774,6 +788,113 @@ final class Painter {
         }
         text(c, "Swipe for more hours \u00B7 tap a bar for its price \u00B7 tap outside to close", 1160f, 706f, 14f,
                 font(t.bodyFont), t.muted, Paint.Align.RIGHT);
+    }
+
+    private void drawTab(Canvas c, Theme t, RectF r, String name, boolean on) {
+        float top = r.top + 6f;
+        float bottom = r.bottom - 6f;
+        if (on) {
+            fillRound(c, r.left, top, r.right, bottom, (bottom - top) / 2f, withAlpha(t.fg, 0.14f));
+        } else {
+            strokeRound(c, r.left + 0.5f, top + 0.5f, r.right - 0.5f, bottom - 0.5f, (bottom - top) / 2f,
+                    withAlpha(t.muted, 0.5f), 1f);
+        }
+        text(c, name, r.centerX(), r.centerY() + 6f, 17f, font(t.boldFont), on ? t.fg : t.muted, Paint.Align.CENTER);
+    }
+
+    /**
+     * Three columns (1 h, 4 h, 8 h), each with the three cheapest start times in all the prices we
+     * have, written out with weekday and date so there's no guessing what "tonight" means.
+     */
+    private void drawWashTab(Canvas c, Theme t) {
+        popupMax = 0f;
+        if (power == null || power.hours.isEmpty()) {
+            text(c, "No prices yet", W / 2f, 400f, 20f, font(t.bodyFont), t.muted, Paint.Align.CENTER);
+            return;
+        }
+        Typeface bold = font(t.boldFont);
+        Typeface body = font(t.bodyFont);
+        float gap = 24f;
+        float colW = (POP_W - 2f * gap) / 3f;
+        for (int k = 0; k < WASH_HOURS.length; k++) {
+            float x = POP_X + k * (colW + gap);
+            text(c, WASH_NAMES[k], x + 4f, 182f, 22f, bold, t.fg, Paint.Align.LEFT);
+            List<Prices.Window> opts = Prices.options(power, now, WASH_HOURS[k], 3, 12 * Prices.HOUR);
+            if (opts.isEmpty()) {
+                wrap(c, "Not enough prices ahead yet", x + 4f, 236f, colW - 8f, 16f, 22f, body, t.muted, 2);
+                continue;
+            }
+            for (int j = 0; j < opts.size(); j++) {
+                Prices.Window w = opts.get(j);
+                float top = 202f + j * 152f;
+                float bottom = top + 138f;
+                if (j == 0) {
+                    fillRound(c, x, top, x + colW, bottom, 18f, withAlpha(t.good, 0.16f));
+                    strokeRound(c, x + 0.75f, top + 0.75f, x + colW - 0.75f, bottom - 0.75f, 18f,
+                            withAlpha(t.good, 0.7f), 1.5f);
+                } else {
+                    fillRound(c, x, top, x + colW, bottom, 18f, withAlpha(t.fg, 0.06f));
+                }
+                float ix = x + 18f;
+                float iw = colW - 36f;
+                label(c, j == 0 ? "CHEAPEST" : (j == 1 ? "2ND CHEAPEST" : "3RD CHEAPEST"), ix, top + 30f,
+                        j == 0 ? t.good : t.muted);
+                String price = kr(w.average);
+                text(c, price, x + colW - 18f, top + 32f, 20f, bold, t.fg, Paint.Align.RIGHT);
+
+                String date = washDateFmt.format(new Date(w.start));
+                text(c, date, ix, top + 68f, 24f, bold, t.fg, Paint.Align.LEFT);
+                String rel = relative(w.start);
+                if (rel.length() > 0) {
+                    float dx = measure(date, 24f, bold) + 10f;
+                    fit(c, rel, ix + dx, top + 68f, iw - dx, 16f, body, t.muted);
+                }
+
+                String start = w.start <= now ? "Now" : clockFmt.format(new Date(w.start));
+                text(c, start + " – " + clockFmt.format(new Date(w.end)), ix, top + 100f, 22f, body, t.fg,
+                        Paint.Align.LEFT);
+
+                fit(c, ends(w) + (w.forecast ? " · estimate" : " · published price"), ix, top + 126f, iw,
+                        14f, body, t.muted);
+            }
+        }
+        long last = Prices.lastHour(power);
+        String upTo = last == 0L ? "" : "Prices known up to " + washDateFmt.format(new Date(last + Prices.HOUR)) + " "
+                + clockFmt.format(new Date(last + Prices.HOUR)) + "  ·  ";
+        text(c, upTo + "Options are at least 12 hours apart  ·  Estimates firm up around 13:00 each day",
+                POP_X, 706f, 14f, body, t.muted, Paint.Align.LEFT);
+    }
+
+    /** "Today", "Tonight", "Tomorrow", or for a start before 06:00 the night it belongs to ("Fri night"). */
+    private String relative(long time) {
+        if (time <= now + 5 * 60000L) return "Start now";
+        cal.setTimeInMillis(now);
+        int today = cal.get(Calendar.DAY_OF_YEAR);
+        int year = cal.get(Calendar.YEAR);
+        cal.setTimeInMillis(time);
+        int d = cal.get(Calendar.DAY_OF_YEAR) + (cal.get(Calendar.YEAR) - year) * 366;
+        int hour = cal.get(Calendar.HOUR_OF_DAY);
+        if (hour < 6 && d > today) {
+            // Before 06:00 counts as the night before, which is how a late wash is thought of.
+            if (d == today + 1) return "Late tonight";
+            if (d == today + 2) return "Tomorrow night";
+            return dayFmt.format(new Date(time - 6 * Prices.HOUR)) + " night";
+        }
+        if (d == today) return hour >= 18 ? "Tonight" : "Today";
+        if (d == today + 1) return hour >= 18 ? "Tomorrow night" : "Tomorrow";
+        return "";
+    }
+
+    /** When a window ends, spelled out if that's on another day. */
+    private String ends(Prices.Window w) {
+        cal.setTimeInMillis(w.start);
+        int d0 = cal.get(Calendar.DAY_OF_YEAR);
+        cal.setTimeInMillis(w.end - 1L);
+        int d1 = cal.get(Calendar.DAY_OF_YEAR);
+        if (d1 != d0) return "Ends " + washDateFmt.format(new Date(w.end)) + " " + clockFmt.format(new Date(w.end));
+        cal.setTimeInMillis(w.end);
+        if (cal.get(Calendar.HOUR_OF_DAY) == 0) return "Ends at midnight";
+        return "Ends same day";
     }
 
     /** "Today", "Tonight", "Tomorrow" or a short weekday, for the pop-up. */

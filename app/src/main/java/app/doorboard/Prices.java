@@ -57,11 +57,29 @@ final class Prices {
      * They start on the hour, from now (or the current hour in its first 10 minutes) to 24 hours ahead.
      */
     static List<Window> cheapest(Day day, long now, int length, int count) {
+        return pick(candidates(day, now, length, HORIZON), count, 0L);
+    }
+
+    /**
+     * For the wash planner: the cheapest {@code count} windows anywhere in the prices we have
+     * (published and forecast), each starting at least {@code minGap} after or before the others,
+     * so the options are different nights or days rather than neighbouring hours.
+     */
+    static List<Window> options(Day day, long now, int length, int count, long minGap) {
+        return pick(candidates(day, now, length, Long.MAX_VALUE / 4), count, minGap);
+    }
+
+    /** The start of the last hour we have a price for, or 0. */
+    static long lastHour(Day day) {
+        return day.hours.isEmpty() ? 0L : day.hours.get(day.hours.size() - 1).time;
+    }
+
+    private static List<Window> candidates(Day day, long now, int length, long horizon) {
         List<Window> all = new ArrayList<>();
         List<Price> h = day.hours;
         for (int i = 0; i + length <= h.size(); i++) {
             long start = h.get(i).time;
-            if (start < now - 10 * 60000L || start > now + HORIZON) continue;
+            if (start < now - 10 * 60000L || start > now + horizon) continue;
             double sum = 0;
             boolean forecast = false;
             boolean ok = true;
@@ -82,6 +100,10 @@ final class Prices {
             w.forecast = forecast;
             all.add(w);
         }
+        return all;
+    }
+
+    private static List<Window> pick(List<Window> all, int count, long minGap) {
         Collections.sort(all, new Comparator<Window>() {
             @Override
             public int compare(Window a, Window b) {
@@ -93,7 +115,7 @@ final class Prices {
         for (Window w : all) {
             boolean overlaps = false;
             for (Window q : picked) {
-                if (w.start < q.end && q.start < w.end) {
+                if ((w.start < q.end && q.start < w.end) || Math.abs(w.start - q.start) < minGap) {
                     overlaps = true;
                     break;
                 }

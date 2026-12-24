@@ -158,7 +158,8 @@ final class BoardView extends View {
                 dragging = false;
                 if (painter.powerOpen) {
                     popupDrag = true;
-                    canDrag = painter.popupMax > 0f && painter.chartArea.contains(designX(downX), designY(downY));
+                    canDrag = painter.popupTab == 0 && painter.popupMax > 0f
+                            && painter.chartArea.contains(designX(downX), designY(downY));
                     removeCallbacks(closePopup);
                 } else {
                     popupDrag = false;
@@ -218,7 +219,15 @@ final class BoardView extends View {
         if (painter.powerOpen) {
             if (painter.closeArea.contains(x, y) || !painter.panelArea.contains(x, y)) {
                 setPopup(false);
-            } else if (painter.chartArea.contains(x, y)) {
+            } else if (painter.tabTimeline.contains(x, y) || painter.tabWash.contains(x, y)) {
+                int tab = painter.tabTimeline.contains(x, y) ? 0 : 1;
+                if (tab != painter.popupTab) {
+                    painter.popupTab = tab;
+                    popupScroll = 0f;
+                    painter.selected = 0L;
+                    invalidate();
+                }
+            } else if (painter.popupTab == 0 && painter.chartArea.contains(x, y)) {
                 long hour = painter.hourAt(x);
                 if (hour != 0L) {
                     painter.selected = hour;
