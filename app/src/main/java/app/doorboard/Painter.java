@@ -445,20 +445,24 @@ final class Painter {
         float top = 626f;
         float bottom = 764f;
         boolean inCard = t.songCard != 0;
-        if (inCard) card(c, t, 40f, top, LEFT_END, bottom, t.songCard);
+        // The card only stands out (yellow in Pop) when there's something to remember.
+        boolean empty = notes.isEmpty();
+        int fg = empty ? t.fg : t.songFg;
+        int muted = empty ? t.muted : t.songMuted;
+        if (inCard) card(c, t, 40f, top, LEFT_END, bottom, empty ? t.card : t.songCard);
 
         float gx = inCard ? LEFT_END - 72f : LEFT_END - 44f;
         float gy = inCard ? 706f : 720f;
-        drawGear(c, gx + 22f, gy + 22f, t.gear);
+        drawGear(c, gx + 22f, gy + 22f, empty && inCard ? t.muted : t.gear);
         gearArea.set(gx - 24f, gy - 24f, Math.min(RIGHT, gx + 70f), Math.min(H, gy + 70f));
 
         float tx = inCard ? 68f : 44f;
         float maxW = gx - 30f - tx;
         notesArea.set(40f, top, gx - 26f, bottom);
-        label(c, "REMEMBER", tx, 652f, t.songMuted);
+        label(c, "REMEMBER", tx, 652f, muted);
         Typeface body = font(t.bodyFont);
         if (notes.isEmpty()) {
-            fit(c, "Tap here to add things to remember", tx, 694f, maxW, 20f, body, t.songMuted);
+            fit(c, "Tap here to add things to remember", tx, 694f, maxW, 20f, body, muted);
             return;
         }
         // Up to three lines in each of two columns.
@@ -475,9 +479,9 @@ final class Painter {
             if (i == shown - 1 && notes.size() > shown) s = "+" + (notes.size() - shown + 1) + " more";
             p.setShader(null);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(t.songMuted);
+            p.setColor(muted);
             c.drawCircle(x + 4f, y - 7f, 3.5f, p);
-            fit(c, s, x + 16f, y, colW - 16f, 20f, body, t.songFg);
+            fit(c, s, x + 16f, y, colW - 16f, 20f, body, fg);
         }
     }
 
